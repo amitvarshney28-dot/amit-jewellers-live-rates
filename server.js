@@ -96,38 +96,39 @@ async function getMarketData() {
   if (marketRequest) return marketRequest;
 
   marketRequest = (async () => {
+    // Free/keyless Goldprice.dev reference is delayed by 15 minutes.
+    // Gold /v1/carat returns INR per gram; silver /v1/convert returns INR per kg.
     const [gold, silver] = await Promise.all([
-      fetchJson("https://goldprice.corgano.com/api/v1/latest?currency=INR"),
-      fetchJson("https://silverprice.corgano.com/api/v1/latest?currency=INR")
+      fetchJson("https://api.goldprice.dev/v1/carat?currency=INR"),
+      fetchJson("https://api.goldprice.dev/v1/convert?from=XAG&to=INR&amount=1&unit=kg")
     ]);
 
-    const goldInr = Number(gold?.data?.currencies?.INR?.per_gram);
-    const silverInr = Number(silver?.data?.currencies?.INR?.per_kg);
-    const goldTime = gold?.data?.as_of;
-    const silverTime = silver?.data?.as_of;
+    const goldPerGram = Number(gold?.price_gram_24k);
+    const silverPerKg = Number(silver?.result);
+    const goldTime = gold?.timestamp;
+    const silverTime = silver?.timestamp;
 
     if (
-      !Number.isFinite(goldInr) || goldInr <= 0 ||
-      !Number.isFinite(silverInr) || silverInr <= 0 ||
+      !Number.isFinite(goldPerGram) || goldPerGram <= 0 ||
+      !Number.isFinite(silverPerKg) || silverPerKg <= 0 ||
       !goldTime || !silverTime ||
       !Number.isFinite(Date.parse(goldTime)) ||
       !Number.isFinite(Date.parse(silverTime))
     ) {
-      throw new Error("Spot provider का डेटा अधूरा या अमान्य है।");
+      throw new Error("Goldprice.dev से प्राप्त Spot डेटा अधूरा या अमान्य है।");
     }
 
     const result = {
       available: true,
       isMCX: false,
-      source: "Corgano International INR Spot Reference",
+      delayedMinutes: Math.max(Number(gold?.delayed_minutes || 0), Number(silver?.delayed_minutes || 0)),
+      source: "Goldprice.dev INR Spot Reference",
       timestamp: new Date(Math.min(Date.parse(goldTime), Date.parse(silverTime))).toISOString(),
-      goldPer10g: Math.round(goldInr * 10 * 100) / 100,
-      silverPerKg: Math.round(silverInr * 100) / 100,
+      goldPer10g: Math.round(goldPerGram * 10 * 100) / 100,
+      silverPerKg: Math.round(silverPerKg * 100) / 100,
       attribution: {
-        gold: "Gold price data by Corgano",
-        goldUrl: "https://goldprice.corgano.com/",
-        silver: "Silver price data by Corgano",
-        silverUrl: "https://silverprice.corgano.com/"
+        provider: "Goldprice.dev",
+        url: "https://goldprice.dev/"
       }
     };
 
